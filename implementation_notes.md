@@ -47,6 +47,10 @@
    - **Air-Gapped Handoff Compiler (`scripts/export_handoff.py`):** Tinh luyện kết quả từ `breakdown.json` (83k+ tokens) thành gói bàn giao gọn nhẹ `outputs/<stem>/HANDOFF_BLUEPRINT.md` và `handoff_manifest.json`. Tự động đối chiếu SHA256/filename với `F:\mworkk\videosample\reels\catalog.json`, tính toán tỷ lệ `SNR (dB)` cho từng nhóm SFX (`sfx/sfx_XX.wav`), quy đổi tọa độ sang `escbase_template` (`390x693`) và `backvideo` (Remotion `@30fps`), và gắn kèm 5 rào chắn chống va chạm (Anti-Collision Guards).
    - **Standalone Visual Cockpit (`scripts/build_cockpit.py` -> `VISUAL_COCKPIT.html`):** Nhúng trực tiếp (inline JSON) toàn bộ dữ liệu 61 Templates / 136 Videos + 4 outputs đã giải phẫu vào 1 file HTML Offline duy nhất (tránh lỗi CORS khi mở qua `file:///`, tuân thủ tuyệt đối `SPEC.md` Non-Goal 2 không dựng Web Server), tích hợp trình phát `<video>` + trình nghe thử `<audio>` cho 3 stems và 19 SFX + nút 1-click Copy Prompt sang 3 xưởng (`escbase_template`, `backvideo`, `flowtop`).
    - **Cross-Machine Portable Setup (`scripts/portable_setup.py`):** Tự động thêm đường dẫn WinGet FFmpeg nếu thiếu trong `PATH`, tự động kiểm tra và vá ngưỡng RapidOCR 3 (`h < 0.08`) trong `engine/rea_video/packaging.py`, kiểm toán 216MB model ONNX và đồng bộ đường dẫn động cho `SKILL.md`.
+- **Dual-Mode Web Cloud Bundle & Vercel Production Deployer (`scripts/build_cockpit.py --web-dist` & `scripts/deploy_vercel.py`):**
+  - Giữ nguyên 100% file `VISUAL_COCKPIT.html` cho chế độ Offline Local (`file:///`) nhằm bảo vệ Rollback Anchor và `SPEC.md` Non-Goal 2.
+  - Bổ sung cờ `--web-dist` xuất gói tĩnh `dist/` (222 files, nén stems `.wav` sang `.mp3` 128kbps bằng FFmpeg giúp giảm dung lượng gói từ 58.96 MB xuống 8.41 MB, ánh xạ 136 video ReelCrew sang HTTPS CDN `https://reelcrew.io/site/*.mp4` và 4 bộ `outputs/` sang đường dẫn tương đối `./outputs/...`).
+  - Triển khai trực tiếp lên Vercel Production (`https://mreavideo.vercel.app`) thông qua Vercel REST API v2/v13 với token cấu hình trong `.env.local` (đã che mờ ở runtime).
 
 ---
 
