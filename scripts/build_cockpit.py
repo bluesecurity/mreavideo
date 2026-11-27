@@ -118,7 +118,7 @@ FACTORY_MAP = {
 }
 
 
-def load_data() -> dict:
+def load_data(web_mode: bool = False) -> dict:
     cat_path = resolve_reels_catalog()
     catalog = {"styles": [], "total_styles": 0, "total_unique_videos": 0}
     if cat_path.exists():
@@ -135,11 +135,24 @@ def load_data() -> dict:
             if d.is_dir() and mf_path.exists():
                 mf = json.loads(mf_path.read_text(encoding="utf-8"))
                 mf["output_posix"] = d.as_posix()
-                mf["report_url"] = f"file:///{(d / 'report.html').as_posix()}"
-                mf["blueprint_url"] = f"file:///{(d / 'HANDOFF_BLUEPRINT.md').as_posix()}"
-                mf["videomd_url"] = f"file:///{(d / 'VIDEO.md').as_posix()}"
-                mf["remake_url"] = f"file:///{(d / 'video' / 'remake.md').as_posix()}"
-                mf["storyboard_url"] = f"file:///{(d / 'storyboard.jpg').as_posix()}"
+                if web_mode:
+                    base_rel = f"./outputs/{d.name}"
+                    mf["base_url"] = base_rel
+                    mf["stem_ext"] = "mp3"
+                    mf["report_url"] = f"{base_rel}/report.html"
+                    mf["blueprint_url"] = f"{base_rel}/HANDOFF_BLUEPRINT.md"
+                    mf["videomd_url"] = f"{base_rel}/VIDEO.md"
+                    mf["remake_url"] = f"{base_rel}/video/remake.md"
+                    mf["storyboard_url"] = f"{base_rel}/storyboard.jpg"
+                else:
+                    base_file = f"file:///{d.as_posix()}"
+                    mf["base_url"] = base_file
+                    mf["stem_ext"] = "wav"
+                    mf["report_url"] = f"{base_file}/report.html"
+                    mf["blueprint_url"] = f"{base_file}/HANDOFF_BLUEPRINT.md"
+                    mf["videomd_url"] = f"{base_file}/VIDEO.md"
+                    mf["remake_url"] = f"{base_file}/video/remake.md"
+                    mf["storyboard_url"] = f"{base_file}/storyboard.jpg"
                 analyzed.append(mf)
                 rc = mf.get("reelcrew_catalog_match")
                 if rc and isinstance(rc.get("style"), dict):
@@ -164,11 +177,13 @@ def load_data() -> dict:
         vids = []
         for v in st.get("local_videos", []):
             lp = Path(v.get("local_path", ""))
+            remote_url = v.get("url") or f"https://reelcrew.io/site/{v.get('filename', '')}"
             vids.append(
                 {
                     "filename": v.get("filename"),
                     "local_path": str(lp),
-                    "file_url": f"file:///{lp.as_posix()}",
+                    "remote_url": remote_url,
+                    "file_url": remote_url if web_mode else f"file:///{lp.as_posix()}",
                     "size_mb": round((v.get("size_bytes") or 0) / (1024 * 1024), 2),
                 }
             )
@@ -933,8 +948,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </span>
         `).join('');
 
+        const baseUrl = item.base_url || `file:///${item.output_posix}`;
         const sfxChips = (item.sfx_catalog || []).map(sfx => {
-          const wavUrl = `file:///${item.output_posix}/${sfx.file_rel}`;
+          const wavUrl = `${baseUrl}/${sfx.file_rel}`;
           return `
             <button class="sfx-chip" onclick="playAudioUrl('${wavUrl}', '${item.video_name} / ${sfx.group} (${sfx.type} - SNR ${sfx.snr_db}dB)')">
               🔊 <strong>${sfx.group}</strong> <code>${sfx.type}</code> ×${sfx.count} <span style="color:var(--accent-teal);">(${sfx.snr_db}dB)</span>
@@ -943,7 +959,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }).join('');
 
         const shotRows = (item.shots || []).map(sb => {
-          const fUrl = `file:///${item.output_posix}/${sb.first_frame}`;
+          const fUrl = `${baseUrl}/${sb.first_frame}`;
           return `
             <tr>
               <td><strong>#${String(sb.shot_index).padStart(2, '0')}</strong></td>
@@ -956,9 +972,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           `;
         }).join('');
 
-        const musicUrl = `file:///${item.output_posix}/stems/music.wav`;
-        const vocalsUrl = `file:///${item.output_posix}/stems/vocals.wav`;
-        const effectsUrl = `file:///${item.output_posix}/stems/effects.wav`;
+        const stemExt = item.stem_ext || 'wav';
+        const musicUrl = `${baseUrl}/stems/music.${stemExt}`;
+        const vocalsUrl = `${baseUrl}/stems/vocals.${stemExt}`;
+        const effectsUrl = `${baseUrl}/stems/effects.${stemExt}`;
 
         const promptEscbase = `Đọc file Handoff Blueprint tại ${item.output_dir}\\HANDOFF_BLUEPRINT.md và ${item.output_dir}\\video\\remake.md.\nHãy áp dụng bảng màu, nhịp điệu chuyển cảnh và cấu trúc visual của mẫu này để lên visual-plan.md và dựng deck mới trong slide/<ten_project> (tuân thủ nghiêm ngặt WORKFLOW.md, khung 390x693, Slide 1 canonical hero, và kiểm định pass 100% validate_slide.py --semantic-report).`;
         const promptBackvideo = `Đọc file Handoff Blueprint tại ${item.output_dir}\\HANDOFF_BLUEPRINT.md, ${item.output_dir}\\handoff_manifest.json và ${item.output_dir}\\video\\remake.md.\nSử dụng bảng màu, bố cục các Shot và bộ file âm thanh SFX sạch trong ${item.output_dir}\\sfx để dựng Master Template / Job Remotion mới (tích hợp sẵn AntiReupGuard.tsx, KineticSubtitle.tsx, auto-trigger SFX khi nhảy chữ, và đảm bảo pass 100% test suite).`;
@@ -986,9 +1003,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div>
               <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); margin-bottom:6px;">🎵 BÓC TÁCH 3 KÊNH ÂM THANH & ${item.audio_summary.clean_reusable_sfx_count} FILE SFX SẠCH (Bấm để nghe thử ngay):</div>
               <div class="sfx-grid" style="margin-bottom:8px;">
-                <button class="sfx-chip" style="border-color:var(--accent-emerald);" onclick="playAudioUrl('${musicUrl}', '${item.video_name} - Nhạc nền BGM (${item.audio_summary.tempo_bpm || 'N/A'} BPM)')">🎵 Nghe Nhạc Nền Sạch (music.wav · ${item.audio_summary.tempo_bpm || 'N/A'} BPM)</button>
-                <button class="sfx-chip" style="border-color:var(--accent-cyan);" onclick="playAudioUrl('${vocalsUrl}', '${item.video_name} - Giọng đọc tách rời (vocals.wav)')">🗣️ Nghe Giọng Đọc Tách Rời (vocals.wav)</button>
-                <button class="sfx-chip" style="border-color:var(--accent-purple);" onclick="playAudioUrl('${effectsUrl}', '${item.video_name} - Toàn bộ kênh SFX (effects.wav)')">💥 Nghe Kênh SFX Tổng (effects.wav)</button>
+                <button class="sfx-chip" style="border-color:var(--accent-emerald);" onclick="playAudioUrl('${musicUrl}', '${item.video_name} - Nhạc nền BGM (${item.audio_summary.tempo_bpm || 'N/A'} BPM)')">🎵 Nghe Nhạc Nền Sạch (music.${stemExt} · ${item.audio_summary.tempo_bpm || 'N/A'} BPM)</button>
+                <button class="sfx-chip" style="border-color:var(--accent-cyan);" onclick="playAudioUrl('${vocalsUrl}', '${item.video_name} - Giọng đọc tách rời (vocals.${stemExt})')">🗣️ Nghe Giọng Đọc Tách Rời (vocals.${stemExt})</button>
+                <button class="sfx-chip" style="border-color:var(--accent-purple);" onclick="playAudioUrl('${effectsUrl}', '${item.video_name} - Toàn bộ kênh SFX (effects.${stemExt})')">💥 Nghe Kênh SFX Tổng (effects.${stemExt})</button>
               </div>
               <div class="sfx-grid">${sfxChips}</div>
             </div>
@@ -1029,7 +1046,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 
 def build_cockpit() -> Path:
-    data = load_data()
+    data = load_data(web_mode=False)
     payload = json.dumps(data, ensure_ascii=False)
     html = HTML_TEMPLATE.replace("__COCKPIT_JSON_PAYLOAD__", payload)
     out_path = ROOT_DIR / "VISUAL_COCKPIT.html"
@@ -1037,9 +1054,59 @@ def build_cockpit() -> Path:
     return out_path
 
 
+def build_web_dist(dist_dir: Path | None = None) -> Path:
+    import shutil
+    import subprocess
+    dist_root = dist_dir or (ROOT_DIR / "dist")
+    if dist_root.exists():
+        shutil.rmtree(dist_root)
+    dist_root.mkdir(parents=True, exist_ok=True)
+
+    data = load_data(web_mode=True)
+    payload = json.dumps(data, ensure_ascii=False)
+    html = HTML_TEMPLATE.replace("__COCKPIT_JSON_PAYLOAD__", payload)
+    (dist_root / "index.html").write_text(html, encoding="utf-8")
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        winget_ff = Path.home() / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / "ffmpeg.exe"
+        if winget_ff.exists():
+            ffmpeg_bin = str(winget_ff)
+
+    outputs_root = ROOT_DIR / "outputs"
+    if outputs_root.exists():
+        for d in sorted(outputs_root.iterdir()):
+            if d.is_dir() and (d / "handoff_manifest.json").exists():
+                target_d = dist_root / "outputs" / d.name
+                shutil.copytree(
+                    d,
+                    target_d,
+                    ignore=shutil.ignore_patterns("stems", "review_tasks.json", "review_answers.json"),
+                )
+                src_stems = d / "stems"
+                dst_stems = target_d / "stems"
+                if src_stems.exists() and ffmpeg_bin:
+                    dst_stems.mkdir(parents=True, exist_ok=True)
+                    for stem_name in ("music", "vocals", "effects"):
+                        wav_p = src_stems / f"{stem_name}.wav"
+                        mp3_p = dst_stems / f"{stem_name}.mp3"
+                        if wav_p.exists():
+                            subprocess.run(
+                                [ffmpeg_bin, "-y", "-i", str(wav_p), "-codec:a", "libmp3lame", "-b:a", "128k", str(mp3_p)],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                check=True,
+                            )
+    return dist_root
+
+
 def main() -> int:
+    web_flag = "--web-dist" in sys.argv
     out_path = build_cockpit()
     print(f"[OK] Built Standalone Visual Cockpit: file:///{out_path.as_posix()}")
+    if web_flag:
+        dist_root = build_web_dist()
+        print(f"[OK] Built Web Cloud Dist Bundle: {dist_root}")
     return 0
 
 
